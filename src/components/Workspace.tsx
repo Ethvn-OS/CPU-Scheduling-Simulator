@@ -99,7 +99,15 @@ export function Workspace({ algorithm, onChangeAlgorithm }: WorkspaceProps) {
   }
 
   const addProcess = () => {
-    setProcesses((current) => [...current, { id: '', arrivalTime: '', burstTime: '' }])
+    setProcesses((current) => {
+      const usedIds = new Set(current.map((process) => process.id.trim()))
+      let processNumber = 1
+      while (usedIds.has(`P${processNumber}`)) {
+        processNumber += 1
+      }
+
+      return [...current, { id: `P${processNumber}`, arrivalTime: '', burstTime: '' }]
+    })
     setScheduleResult(null)
     setScheduledProcesses([])
   }

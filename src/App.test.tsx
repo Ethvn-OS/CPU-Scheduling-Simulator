@@ -65,6 +65,16 @@ function runSimulation() {
   fireEvent.click(screen.getByRole('button', { name: /run simulation/i }))
 }
 
+function addProcess() {
+  fireEvent.click(screen.getByRole('button', { name: /add process/i }))
+}
+
+function processIds() {
+  return within(screen.getByRole('table', { name: 'Process input' }))
+    .getAllByRole('textbox', { name: /^Process ID for row \d+$/ })
+    .map((input) => (input as HTMLInputElement).value)
+}
+
 function metricRows() {
   return within(screen.getByRole('table', { name: /per-process performance metrics/i }))
     .getAllByRole('row').slice(1)
@@ -74,6 +84,70 @@ function metricRows() {
 function summaryValue(label: string) {
   return screen.getByText(label).parentElement?.querySelector('strong')?.textContent
 }
+
+describe('automatic process IDs', () => {
+  it.each([
+    /first come, first served/i,
+    /shortest job first/i,
+    /round robin/i,
+  ])('prefills consecutive IDs and schedules newly added processes for %s', (algorithm) => {
+    openWorkspace(algorithm)
+    runSimulation()
+    addProcess()
+    addProcess()
+
+    expect(processIds()).toEqual(['P1', 'P2', 'P3', 'P4', 'P5'])
+    expect(screen.queryByRole('figure', { name: /CPU execution timeline/i })).toBeNull()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Arrival time for P4' }), { target: { value: '20' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'CPU burst for P4' }), { target: { value: '2' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Arrival time for P5' }), { target: { value: '22' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'CPU burst for P5' }), { target: { value: '1' } })
+    runSimulation()
+
+    expect(metricRows()).toHaveLength(5)
+    expect(metricRows().slice(-2)).toEqual([
+      ['P4', '20', '2', '22', '2', '0'],
+      ['P5', '22', '1', '23', '1', '0'],
+    ])
+  })
+
+  it('reuses a free number after deletion without renaming the remaining processes', () => {
+    openWorkspace(/first come, first served/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove P2' }))
+    expect(processIds()).toEqual(['P1', 'P3'])
+
+    addProcess()
+    addProcess()
+    expect(processIds()).toEqual(['P1', 'P3', 'P2', 'P4'])
+  })
+
+  it('respects custom and whitespace-padded IDs and allows generated IDs to be edited', () => {
+    openWorkspace(/shortest job first/i)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Process ID for row 2' }), { target: { value: 'Background' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Process ID for row 3' }), { target: { value: ' P4 ' } })
+
+    addProcess()
+    expect(processIds()).toEqual(['P1', 'Background', ' P4 ', 'P2'])
+    fireEvent.change(screen.getByRole('textbox', { name: 'Process ID for row 4' }), { target: { value: 'Worker' } })
+    addProcess()
+    addProcess()
+    addProcess()
+
+    expect(processIds()).toEqual(['P1', 'Background', ' P4 ', 'Worker', 'P2', 'P3', 'P5'])
+  })
+
+  it('starts at P1 when a process is added to an empty list', () => {
+    openWorkspace(/round robin/i)
+    for (const id of ['P1', 'P2', 'P3']) {
+      fireEvent.click(screen.getByRole('button', { name: `Remove ${id}` }))
+    }
+    expect(within(screen.getByRole('table', { name: 'Process input' })).getAllByRole('row')).toHaveLength(1)
+
+    addProcess()
+    expect(processIds()).toEqual(['P1'])
+  })
+})
 
 describe('complete simulation workflow', () => {
   it.each([
