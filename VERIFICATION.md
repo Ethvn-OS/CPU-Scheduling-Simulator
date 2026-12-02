@@ -137,6 +137,12 @@ inputs; GUI workload limits are enforced before calling them.
 11. Add a process, fill in its ID, arrival, and burst, then run again. Remove that
     process and rerun to confirm the output reflects the current rows. Confirm
     the layout remains usable at your planned presentation window size.
+12. Expand **How are these metrics calculated?** beneath the summary cards.
+    Compare the per-process equations and averages with the tables above.
+    In Scenario B, confirm busy time is 10, idle time is 5, elapsed time is 15,
+    and utilization is approximately 66.67%. Collapse and reopen the panel with
+    both mouse and keyboard, then edit an input and verify the next run shows
+    the new calculations.
 
 Suggested screenshot caption:
 

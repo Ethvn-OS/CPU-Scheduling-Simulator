@@ -1,13 +1,13 @@
 import { calculateSummary } from '../results/summary'
+import { formatNumber } from '../results/formatNumber'
 import type { ProcessInput, ScheduleResult } from '../types/scheduling'
 import { GanttChart } from './GanttChart'
+import { MetricCalculations } from './MetricCalculations'
 
 type ScheduleResultsProps = {
   result: ScheduleResult
   processes: ProcessInput[]
 }
-
-const formatNumber = (value: number, digits = 2) => Number.isInteger(value) ? String(value) : value.toFixed(digits)
 
 export function ScheduleResults({ result, processes }: ScheduleResultsProps) {
   const summary = calculateSummary(result)
@@ -31,6 +31,8 @@ export function ScheduleResults({ result, processes }: ScheduleResultsProps) {
         <article><span>CPU utilization</span><strong>{formatNumber(summary.cpuUtilization)}%</strong><small>busy / elapsed time</small></article>
         <article><span>Context switches</span><strong>{summary.contextSwitches}</strong><small>process transitions</small></article>
       </div>
+
+      <MetricCalculations result={result} processes={processes} summary={summary} />
 
       <div className="metrics-table-wrap">
         <table className="metrics-table">

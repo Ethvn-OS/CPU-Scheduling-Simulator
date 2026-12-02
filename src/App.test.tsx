@@ -82,7 +82,7 @@ function metricRows() {
 }
 
 function summaryValue(label: string) {
-  return screen.getByText(label).parentElement?.querySelector('strong')?.textContent
+  return within(screen.getByLabelText('Schedule summary')).getByText(label).parentElement?.querySelector('strong')?.textContent
 }
 
 describe('automatic process IDs', () => {
@@ -289,5 +289,119 @@ describe('complete simulation workflow', () => {
       ['B', '0', '1', '3', '3', '2'],
       ['C', '0', '1', '4', '4', '3'],
     ])
+  })
+})
+
+function openCalculations() {
+  const toggle = screen.getByText('How are these metrics calculated?')
+  const disclosure = toggle.closest('details')!
+  expect(disclosure.open).toBe(false)
+  fireEvent.click(toggle)
+  expect(disclosure.open).toBe(true)
+  return { toggle, disclosure }
+}
+
+function calculationRows() {
+  return within(screen.getByRole('table', { name: 'Per-process calculations' }))
+    .getAllByRole('row').slice(1)
+    .map((row) => Array.from(row.children, (cell) => cell.textContent))
+}
+
+describe('metric calculation explanations', () => {
+  it.each([
+    {
+      algorithm: /first come, first served/i,
+      rows: [['P1', '8 − 0 = 8', '8 − 8 = 0'], ['P2', '12 − 1 = 11', '11 − 4 = 7'], ['P3', '14 − 2 = 12', '12 − 2 = 10']],
+      turnaround: '(8 + 11 + 12) ÷ 3 = 31 ÷ 3 ≈ 10.33 time units',
+      waiting: '(0 + 7 + 10) ÷ 3 = 17 ÷ 3 ≈ 5.67 time units',
+      averageTAT: '10.33', averageWT: '5.67',
+    },
+    {
+      algorithm: /shortest job first/i,
+      rows: [['P1', '8 − 0 = 8', '8 − 8 = 0'], ['P2', '14 − 1 = 13', '13 − 4 = 9'], ['P3', '10 − 2 = 8', '8 − 2 = 6']],
+      turnaround: '(8 + 13 + 8) ÷ 3 = 29 ÷ 3 ≈ 9.67 time units',
+      waiting: '(0 + 9 + 6) ÷ 3 = 15 ÷ 3 = 5 time units',
+      averageTAT: '9.67', averageWT: '5',
+    },
+    {
+      algorithm: /round robin/i,
+      rows: [['P1', '14 − 0 = 14', '14 − 8 = 6'], ['P2', '10 − 1 = 9', '9 − 4 = 5'], ['P3', '6 − 2 = 4', '4 − 2 = 2']],
+      turnaround: '(14 + 9 + 4) ÷ 3 = 27 ÷ 3 = 9 time units',
+      waiting: '(6 + 5 + 2) ÷ 3 = 13 ÷ 3 ≈ 4.33 time units',
+      averageTAT: '9', averageWT: '4.33',
+    },
+  ])('shows current formulas and totals for $algorithm and can be collapsed', ({ algorithm, rows, turnaround, waiting, averageTAT, averageWT }) => {
+    openWorkspace(algorithm)
+    enterProcesses([['P1', '0', '8'], ['P2', '1', '4'], ['P3', '2', '2']])
+    runSimulation()
+    const { toggle, disclosure } = openCalculations()
+
+    expect(calculationRows()).toEqual(rows)
+    expect(within(screen.getByRole('region', { name: 'Average turnaround calculation' })).getByText(turnaround)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Average waiting calculation' })).getByText(waiting)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'CPU utilization calculation' })).getByText('(14 ÷ 14) × 100 = 100%')).toBeTruthy()
+    expect(summaryValue('Average turnaround')).toBe(averageTAT)
+    expect(summaryValue('Average waiting')).toBe(averageWT)
+    expect(summaryValue('CPU utilization')).toBe('100%')
+
+    fireEvent.click(toggle)
+    expect(disclosure.open).toBe(false)
+  })
+
+  it.each([
+    /first come, first served/i,
+    /shortest job first/i,
+    /round robin/i,
+  ])('shows busy, idle, and elapsed totals for an internal idle gap in %s', (algorithm) => {
+    openWorkspace(algorithm)
+    enterProcesses([['P3', '11', '2'], ['P1', '0', '5'], ['P2', '10', '3']])
+    runSimulation()
+    openCalculations()
+
+    const cpu = within(screen.getByRole('region', { name: 'CPU utilization calculation' }))
+    expect(cpu.getByText('Busy time').nextElementSibling?.textContent).toBe('10 time units')
+    expect(cpu.getByText('Idle time').nextElementSibling?.textContent).toBe('5 time units')
+    expect(cpu.getByText('Total elapsed time').nextElementSibling?.textContent).toBe('15 time units')
+    expect(cpu.getByText('(10 ÷ 15) × 100 ≈ 66.67%')).toBeTruthy()
+    expect(summaryValue('CPU utilization')).toBe('66.67%')
+  })
+
+  it('includes idle time before the first arrival in elapsed time', () => {
+    openWorkspace(/first come, first served/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove P2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove P3' }))
+    enterProcesses([['Only', '4', '1']])
+    runSimulation()
+    openCalculations()
+
+    expect(calculationRows()).toEqual([['Only', '5 − 4 = 1', '1 − 1 = 0']])
+    const cpu = within(screen.getByRole('region', { name: 'CPU utilization calculation' }))
+    expect(cpu.getByText('Idle time').nextElementSibling?.textContent).toBe('4 time units')
+    expect(cpu.getByText('(1 ÷ 5) × 100 = 20%')).toBeTruthy()
+    expect(summaryValue('CPU utilization')).toBe('20%')
+  })
+
+  it('uses custom IDs and replaces stale explanations after editing and rerunning', () => {
+    openWorkspace(/first come, first served/i)
+    expect(screen.queryByText('How are these metrics calculated?')).toBeNull()
+    enterProcesses([['Worker', '0', '5'], ['Job-B', '1', '3'], ['P3', '2', '6']])
+    runSimulation()
+    openCalculations()
+    expect(calculationRows()).toEqual([
+      ['Worker', '5 − 0 = 5', '5 − 5 = 0'],
+      ['Job-B', '8 − 1 = 7', '7 − 3 = 4'],
+      ['P3', '14 − 2 = 12', '12 − 6 = 6'],
+    ])
+    expect(screen.getByText('(5 + 7 + 12) ÷ 3 = 24 ÷ 3 = 8 time units')).toBeTruthy()
+    expect(screen.getByText('(0 + 4 + 6) ÷ 3 = 10 ÷ 3 ≈ 3.33 time units')).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'CPU burst for Worker' }), { target: { value: '2' } })
+    expect(screen.queryByText('How are these metrics calculated?')).toBeNull()
+    runSimulation()
+    openCalculations()
+    expect(calculationRows()[0]).toEqual(['Worker', '2 − 0 = 2', '2 − 2 = 0'])
+    expect(screen.getByText('(2 + 4 + 9) ÷ 3 = 15 ÷ 3 = 5 time units')).toBeTruthy()
+    expect(screen.getByText('(0 + 1 + 3) ÷ 3 = 4 ÷ 3 ≈ 1.33 time units')).toBeTruthy()
+    expect(screen.queryByText('(0 + 4 + 6) ÷ 3 = 10 ÷ 3 ≈ 3.33 time units')).toBeNull()
   })
 })

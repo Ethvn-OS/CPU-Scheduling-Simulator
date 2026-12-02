@@ -1,6 +1,12 @@
 import type { ScheduleResult } from '../types/scheduling'
 
 export type ScheduleSummary = {
+  processCount: number
+  totalTurnaroundTime: number
+  totalWaitingTime: number
+  totalElapsedTime: number
+  busyTime: number
+  idleTime: number
   averageTurnaroundTime: number
   averageWaitingTime: number
   cpuUtilization: number
@@ -11,6 +17,12 @@ export type ScheduleSummary = {
 export function calculateSummary(result: ScheduleResult): ScheduleSummary {
   if (result.metrics.length === 0 || result.timeline.length === 0) {
     return {
+      processCount: 0,
+      totalTurnaroundTime: 0,
+      totalWaitingTime: 0,
+      totalElapsedTime: 0,
+      busyTime: 0,
+      idleTime: 0,
       averageTurnaroundTime: 0,
       averageWaitingTime: 0,
       cpuUtilization: 0,
@@ -24,6 +36,9 @@ export function calculateSummary(result: ScheduleResult): ScheduleSummary {
     (total, segment) => total + (segment.processId === null ? 0 : segment.endTime - segment.startTime),
     0,
   )
+  const processCount = result.metrics.length
+  const totalTurnaroundTime = result.metrics.reduce((total, metric) => total + metric.turnaroundTime, 0)
+  const totalWaitingTime = result.metrics.reduce((total, metric) => total + metric.waitingTime, 0)
   let previousProcessId: string | null = null
   let contextSwitches = 0
 
@@ -37,10 +52,16 @@ export function calculateSummary(result: ScheduleResult): ScheduleSummary {
   }
 
   return {
-    averageTurnaroundTime: result.metrics.reduce((total, metric) => total + metric.turnaroundTime, 0) / result.metrics.length,
-    averageWaitingTime: result.metrics.reduce((total, metric) => total + metric.waitingTime, 0) / result.metrics.length,
+    processCount,
+    totalTurnaroundTime,
+    totalWaitingTime,
+    totalElapsedTime,
+    busyTime,
+    idleTime: totalElapsedTime - busyTime,
+    averageTurnaroundTime: totalTurnaroundTime / processCount,
+    averageWaitingTime: totalWaitingTime / processCount,
     cpuUtilization: totalElapsedTime === 0 ? 0 : (busyTime / totalElapsedTime) * 100,
-    throughput: totalElapsedTime === 0 ? 0 : result.metrics.length / totalElapsedTime,
+    throughput: totalElapsedTime === 0 ? 0 : processCount / totalElapsedTime,
     contextSwitches,
   }
 }

@@ -32,6 +32,14 @@ npm test
 
 - Turnaround time = completion time - arrival time
 - Waiting time = turnaround time - burst time
+- Each average = sum of the per-process values / number of processes
+- CPU utilization = busy time / total elapsed time * 100
+
+After running a simulation, expand **How are these metrics calculated?** beneath
+the summary cards to see per-process equations, average substitutions, and busy,
+idle, and elapsed time totals for that run. Elapsed time starts at time 0 and
+includes initial idle periods. The model uses one CPU burst per process, with
+no I/O-blocking periods or simulated context-switch time cost.
 
 ## Verification and Input Limits
 
